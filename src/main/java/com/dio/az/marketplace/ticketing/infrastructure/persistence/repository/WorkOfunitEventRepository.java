@@ -7,14 +7,12 @@ import com.dio.az.marketplace.ticketing.domain.event_domain.EventRepository;
 import com.dio.az.marketplace.ticketing.domain.seat_domain.Seat;
 import com.dio.az.marketplace.ticketing.domain.seat_domain.SeatId;
 import com.dio.az.marketplace.ticketing.domain.sector_domain.Sector;
-import com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.SeatLock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
