@@ -139,9 +139,8 @@ public class EventMetadataValidationHandler {
     }
 
     private String normalize(String value) {
-        return value.strip().toLowerCase(Locale.ROOT);
+        return value.strip();
     }
-
     private record SeatIdentity(String sectorName, String seatCode) {
     }
 }

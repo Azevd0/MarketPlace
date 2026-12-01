@@ -39,6 +39,7 @@ class EventMetadataValidationHandlerTest {
         assertThatCode(() -> handler.handleBeforeCreate(metadata))
                 .doesNotThrowAnyException();
     }
+
     @Test
     void shouldRejectDuplicatedSectorNames() {
 
@@ -54,14 +55,34 @@ class EventMetadataValidationHandlerTest {
                 () -> handler.handleBeforeCreate(metadata)
         );
     }
+
     @Test
-    void shouldRejectSectorNamesThatDifferOnlyByCaseOrWhitespace() {
+    void shouldAllowSectorNamesThatDifferOnlyByCase() {
 
         EventMetadata metadata = createValidMetadata();
 
         metadata.setSectors(List.of(
                 new EventMetadata.Sector("VIP", new BigDecimal("150.00")),
-                new EventMetadata.Sector(" vip ", new BigDecimal("300.00"))
+                new EventMetadata.Sector("Vip", new BigDecimal("300.00"))
+        ));
+
+        metadata.setSeats(List.of(
+                new EventMetadata.Seat("A01", "VIP"),
+                new EventMetadata.Seat("B01", "Vip")
+        ));
+
+        assertThatCode(() -> handler.handleBeforeCreate(metadata))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRejectSectorNamesThatDifferOnlyByWhitespace() {
+
+        EventMetadata metadata = createValidMetadata();
+
+        metadata.setSectors(List.of(
+                new EventMetadata.Sector("VIP", new BigDecimal("150.00")),
+                new EventMetadata.Sector(" VIP ", new BigDecimal("300.00"))
         ));
 
         assertStatus(
@@ -69,6 +90,7 @@ class EventMetadataValidationHandlerTest {
                 () -> handler.handleBeforeCreate(metadata)
         );
     }
+
     @Test
     void shouldRejectSeatReferencingNonExistentSector() {
 
@@ -83,14 +105,15 @@ class EventMetadataValidationHandlerTest {
                 () -> handler.handleBeforeCreate(metadata)
         );
     }
+
     @Test
     void shouldRejectDuplicatedSeatCodesWithinSameSector() {
 
         EventMetadata metadata = createValidMetadata();
 
         metadata.setSeats(List.of(
-                new EventMetadata.Seat("A1", "VIP"),
-                new EventMetadata.Seat("A1", "VIP")
+                new EventMetadata.Seat("A01", "VIP"),
+                new EventMetadata.Seat("A01", "VIP")
         ));
 
         assertStatus(
@@ -98,6 +121,40 @@ class EventMetadataValidationHandlerTest {
                 () -> handler.handleBeforeCreate(metadata)
         );
     }
+
+    @Test
+    void shouldAllowSeatCodesThatDifferOnlyByCaseWithinSameSector() {
+
+        EventMetadata metadata = createValidMetadata();
+
+        metadata.setSeats(List.of(
+                new EventMetadata.Seat("A01", "VIP"),
+                new EventMetadata.Seat("a01", "VIP")
+        ));
+
+        assertThatCode(() -> handler.handleBeforeCreate(metadata))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldAllowSameSeatCodeInDifferentSectors() {
+
+        EventMetadata metadata = createValidMetadata();
+
+        metadata.setSectors(List.of(
+                new EventMetadata.Sector("VIP", new BigDecimal("300.00")),
+                new EventMetadata.Sector("GENERAL", new BigDecimal("150.00"))
+        ));
+
+        metadata.setSeats(List.of(
+                new EventMetadata.Seat("A01", "VIP"),
+                new EventMetadata.Seat("A01", "GENERAL")
+        ));
+
+        assertThatCode(() -> handler.handleBeforeCreate(metadata))
+                .doesNotThrowAnyException();
+    }
+
     @Test
     void shouldAllowSectorPriceUpdate() {
 
@@ -112,6 +169,7 @@ class EventMetadataValidationHandlerTest {
         assertThatCode(() -> handler.handleBeforeSave(updated))
                 .doesNotThrowAnyException();
     }
+
     @Test
     void shouldRejectSectorNameUpdate() {
 
@@ -131,6 +189,27 @@ class EventMetadataValidationHandlerTest {
                 () -> handler.handleBeforeSave(updated)
         );
     }
+
+    @Test
+    void shouldRejectSectorNameUpdateThatDiffersOnlyByCase() {
+
+        EventMetadata existing = createValidMetadata();
+        EventMetadata updated = createValidMetadata();
+
+        updated.getSectors().getFirst().setName("Vip");
+
+        updated.getSeats().get(0).setSectorName("Vip");
+        updated.getSeats().get(1).setSectorName("Vip");
+
+        when(repository.findById(METADATA_ID))
+                .thenReturn(Optional.of(existing));
+
+        assertStatus(
+                HttpStatus.CONFLICT,
+                () -> handler.handleBeforeSave(updated)
+        );
+    }
+
     @Test
     void shouldRejectSeatCodeUpdate() {
 
@@ -147,6 +226,24 @@ class EventMetadataValidationHandlerTest {
                 () -> handler.handleBeforeSave(updated)
         );
     }
+
+    @Test
+    void shouldRejectSeatCodeUpdateThatDiffersOnlyByCase() {
+
+        EventMetadata existing = createValidMetadata();
+        EventMetadata updated = createValidMetadata();
+
+        updated.getSeats().get(0).setCode("vip-a1");
+
+        when(repository.findById(METADATA_ID))
+                .thenReturn(Optional.of(existing));
+
+        assertStatus(
+                HttpStatus.CONFLICT,
+                () -> handler.handleBeforeSave(updated)
+        );
+    }
+
     @Test
     void shouldRejectSeatSectorTransfer() {
 
@@ -163,6 +260,7 @@ class EventMetadataValidationHandlerTest {
                 () -> handler.handleBeforeSave(updated)
         );
     }
+
     private EventMetadata createValidMetadata() {
 
         EventMetadata metadata = new EventMetadata();
@@ -185,6 +283,7 @@ class EventMetadataValidationHandlerTest {
 
         return metadata;
     }
+
     private void assertStatus(HttpStatus expectedStatus, Runnable operation) {
 
         assertThatThrownBy(operation::run)

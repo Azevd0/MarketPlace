@@ -1,7 +1,5 @@
 package com.dio.az.marketplace.catalog.application.dto;
 
-
-
 import com.dio.az.marketplace.catalog.domain.event_domain.Event;
 import com.dio.az.marketplace.catalog.domain.event_domain.EventMetadata;
 
