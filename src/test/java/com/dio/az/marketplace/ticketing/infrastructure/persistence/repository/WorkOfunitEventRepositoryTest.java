@@ -1,4 +1,5 @@
 package com.dio.az.marketplace.ticketing.infrastructure.persistence.repository;
+
 import com.dio.az.marketplace.ticketing.domain.customer.CustomerId;
 import com.dio.az.marketplace.ticketing.domain.event_domain.Event;
 import com.dio.az.marketplace.ticketing.domain.event_domain.EventId;
@@ -21,11 +22,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class WorkOfunitEventRepositoryTest {
@@ -42,93 +41,266 @@ class WorkOfunitEventRepositoryTest {
     @InjectMocks
     private WorkOfunitEventRepository repository;
 
+
     @Test
-    void shouldPreserveEventIdentityWhenUpdatingExistingEvent() {
-        UUID persistedEventId = UUID.randomUUID();
+    void shouldPersistEventWithItsSectorsAndSeatsWhenEventDoesNotExist() {
+
+        UUID eventId = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
+
+        Sector domainSector = new Sector(
+                "VIP",
+                new BigDecimal("250.00")
+        );
+
+        Seat domainSeat = new Seat("VIP-A1");
+
+        Event event = new Event();
+        event.setId(eventId);
+        event.setCorrelationId(new EventId(correlationId));
+        event.setSeats(Map.of(
+                domainSector,
+                List.of(domainSeat)
+        ));
+
+        when(eventCRUDRepository.findByCorrelationId(correlationId))
+                .thenReturn(Optional.empty());
+
+        repository.save(event);
+
+        ArgumentCaptor<com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event>
+                eventCaptor = ArgumentCaptor.forClass(
+                com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event.class
+        );
+
+        verify(eventCRUDRepository).save(eventCaptor.capture());
+
+        var savedEvent = eventCaptor.getValue();
+
+        assertEquals(eventId, savedEvent.getId());
+        assertEquals(correlationId, savedEvent.getCorrelationId());
+
+        var savedSector = savedEvent.getSectors().getFirst();
+
+        assertEquals(domainSector.getId(), savedSector.getId());
+        assertEquals("VIP", savedSector.getCorrelationId());
+        assertEquals(
+                new BigDecimal("250.00"),
+                savedSector.getPrice()
+        );
+
+        var savedSeat = savedSector.getSeats().getFirst();
+
+        assertEquals(domainSeat.getId(), savedSeat.getId());
+        assertEquals("VIP-A1", savedSeat.getCorrelationId());
+    }
+
+
+    @Test
+    void shouldUpdateSectorPriceAndPreserveExistingIdentities() {
+
+        UUID eventId = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
+
+        UUID persistedSectorId = UUID.randomUUID();
+        UUID persistedSeatId = UUID.randomUUID();
+
+        var existingEvent =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event(
+                        eventId,
+                        correlationId,
+                        List.of()
+                );
+
+        var persistedSeat =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Seat(
+                        persistedSeatId,
+                        "VIP-A1"
+                );
+
+        var persistedSector =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector(
+                        persistedSectorId,
+                        "VIP",
+                        new BigDecimal("100.00"),
+                        List.of(persistedSeat)
+                );
+
+        when(eventCRUDRepository.findByCorrelationId(correlationId))
+                .thenReturn(Optional.of(existingEvent));
+
+        when(eventCRUDRepository.findSectorsWithSeatsByEventCorrelationId(correlationId))
+                .thenReturn(List.of(persistedSector));
+
+        Event incomingEvent = new Event();
+
+        incomingEvent.setId(UUID.randomUUID());
+        incomingEvent.setCorrelationId(new EventId(correlationId));
+
+        Sector incomingSector = new Sector(
+                "VIP",
+                new BigDecimal("250.00")
+        );
+
+        Seat incomingSeat = new Seat("VIP-A1");
+
+        incomingEvent.setSeats(Map.of(
+                incomingSector,
+                List.of(incomingSeat)
+        ));
+
+        repository.save(incomingEvent);
+
+        assertEquals(
+                new BigDecimal("250.00"),
+                persistedSector.getPrice()
+        );
+
+        assertEquals(
+                persistedSectorId,
+                persistedSector.getId()
+        );
+
+        assertEquals(
+                "VIP",
+                persistedSector.getCorrelationId()
+        );
+
+        assertEquals(
+                persistedSeatId,
+                persistedSeat.getId()
+        );
+
+        assertEquals(
+                "VIP-A1",
+                persistedSeat.getCorrelationId()
+        );
+
+        assertEquals(eventId, existingEvent.getId());
+
+        verify(eventCRUDRepository, never()).save(any(
+                com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event.class
+        ));
+    }
+
+
+    @Test
+    void shouldRejectSectorStructureChanges() {
+
         UUID correlationId = UUID.randomUUID();
 
         var existingEvent =
                 new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event(
-                        persistedEventId,
+                        UUID.randomUUID(),
                         correlationId,
+                        List.of()
+                );
+
+        var persistedSector =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector(
+                        UUID.randomUUID(),
+                        "VIP",
+                        new BigDecimal("100.00"),
                         List.of()
                 );
 
         when(eventCRUDRepository.findByCorrelationId(correlationId))
                 .thenReturn(Optional.of(existingEvent));
 
-        Event updatedEvent = new Event();
+        when(eventCRUDRepository.findSectorsWithSeatsByEventCorrelationId(correlationId))
+                .thenReturn(List.of(persistedSector));
 
-        updatedEvent.setId(UUID.randomUUID());
-        updatedEvent.setCorrelationId(new EventId(correlationId));
+        Event incomingEvent = new Event();
+        incomingEvent.setId(UUID.randomUUID());
+        incomingEvent.setCorrelationId(new EventId(correlationId));
 
-        Sector sector = new Sector(
+        Sector vip = new Sector("VIP", new BigDecimal("250.00"));
+        Sector pista = new Sector("PISTA", new BigDecimal("100.00"));
+
+        incomingEvent.setSeats(Map.of(
+                vip, List.of(),
+                pista, List.of()
+        ));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> repository.save(incomingEvent)
+        );
+
+        verify(eventCRUDRepository, never()).save(any(
+                com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event.class
+        ));
+    }
+
+
+    @Test
+    void shouldRejectSeatStructureChanges() {
+
+        UUID correlationId = UUID.randomUUID();
+
+        var existingEvent =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event(
+                        UUID.randomUUID(),
+                        correlationId,
+                        List.of()
+                );
+
+        var persistedSeat =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Seat(
+                        UUID.randomUUID(),
+                        "VIP-A1"
+                );
+
+        var persistedSector =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector(
+                        UUID.randomUUID(),
+                        "VIP",
+                        new BigDecimal("100.00"),
+                        List.of(persistedSeat)
+                );
+
+        when(eventCRUDRepository.findByCorrelationId(correlationId))
+                .thenReturn(Optional.of(existingEvent));
+
+        when(eventCRUDRepository.findSectorsWithSeatsByEventCorrelationId(correlationId))
+                .thenReturn(List.of(persistedSector));
+
+        Event incomingEvent = new Event();
+        incomingEvent.setId(UUID.randomUUID());
+        incomingEvent.setCorrelationId(new EventId(correlationId));
+
+        Sector incomingSector = new Sector(
                 "VIP",
                 new BigDecimal("250.00")
         );
-        Seat seat = new Seat("VIP-A1");
-        updatedEvent.setSeats(Map.of(
-                sector,
-                List.of(seat)
+
+        incomingEvent.setSeats(Map.of(
+                incomingSector,
+                List.of(
+                        new Seat("VIP-A1"),
+                        new Seat("VIP-A2")
+                )
         ));
-        repository.save(updatedEvent);
 
-        ArgumentCaptor<com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event>
-                eventCaptor = ArgumentCaptor.forClass(
+        assertThrows(
+                IllegalStateException.class,
+                () -> repository.save(incomingEvent)
+        );
+
+        assertEquals(
+                new BigDecimal("100.00"),
+                persistedSector.getPrice()
+        );
+
+        verify(eventCRUDRepository, never()).save(any(
                 com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event.class
-        );
-        verify(eventCRUDRepository).save(eventCaptor.capture());
-
-        var savedEvent = eventCaptor.getValue();
-
-        assertEquals(
-                persistedEventId,
-                savedEvent.getId(),
-                "The event must preserve its original database identity"
-        );
-        assertEquals(
-                correlationId,
-                savedEvent.getCorrelationId(),
-                "The event must preserve its correlation identity"
-        );
-        assertEquals(
-                "VIP",
-                savedEvent.getSectors().getFirst().getCorrelationId()
-        );
-        assertEquals(
-                new BigDecimal("250.00"),
-                savedEvent.getSectors().getFirst().getPrice()
-        );
+        ));
     }
 
-    @Test
-    void shouldUseNewIdentityWhenSavingEventForTheFirstTime() {
-        UUID correlationId = UUID.randomUUID();
-        UUID newEventId = UUID.randomUUID();
-
-        when(eventCRUDRepository.findByCorrelationId(correlationId))
-                .thenReturn(Optional.empty());
-
-        Event event = new Event();
-
-        event.setId(newEventId);
-        event.setCorrelationId(new EventId(correlationId));
-        event.setSeats(Map.of());
-
-        repository.save(event);
-        ArgumentCaptor<com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event>
-                eventCaptor = ArgumentCaptor.forClass(
-                com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event.class
-        );
-        verify(eventCRUDRepository).save(eventCaptor.capture());
-        var savedEvent = eventCaptor.getValue();
-
-        assertEquals(newEventId, savedEvent.getId());
-        assertEquals(correlationId, savedEvent.getCorrelationId());
-    }
 
     @Test
     void shouldRejectSecondCustomerWhileRedisLockIsActive() {
+
         UUID eventUUID = UUID.randomUUID();
 
         EventId eventId = new EventId(eventUUID);

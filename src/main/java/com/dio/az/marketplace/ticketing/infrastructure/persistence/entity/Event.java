@@ -10,6 +10,7 @@ import java.util.UUID;
 @Entity
 @Data
 public class Event {
+
     @Id
     private UUID id;
 
@@ -23,8 +24,9 @@ public class Event {
     public Event(UUID id, UUID correlationId, List<Sector> sectors) {
         this.id = id;
         this.correlationId = correlationId;
-        this.sectors = sectors;
+        this.sectors = new ArrayList<>(sectors);
     }
 
-    public Event(){}
+    public Event() {
+    }
 }
