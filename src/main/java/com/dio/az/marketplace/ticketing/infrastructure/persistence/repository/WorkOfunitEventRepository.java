@@ -95,13 +95,13 @@ public class WorkOfunitEventRepository implements EventRepository {
 
         var persistedSectorsById = persistedSectors.stream()
                 .collect(Collectors.toMap(
-                        com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector::getCorrelationId,
+                        sector -> normalize(sector.getCorrelationId()),
                         Function.identity()
                 ));
 
         var incomingSectorsById = incomingEvent.getSeats().entrySet().stream()
                 .collect(Collectors.toMap(
-                        entry -> entry.getKey().getCorrelationId().id(),
+                        entry -> normalize(entry.getKey().getCorrelationId().id()),
                         Map.Entry::getValue
                 ));
 
@@ -116,16 +116,18 @@ public class WorkOfunitEventRepository implements EventRepository {
             Sector incomingSector = entry.getKey();
             List<Seat> incomingSeats = entry.getValue();
 
-            String sectorCorrelationId = incomingSector.getCorrelationId().id();
+            String sectorCorrelationId = normalize(
+                    incomingSector.getCorrelationId().id()
+            );
 
             var persistedSector = persistedSectorsById.get(sectorCorrelationId);
 
             Set<String> persistedSeatIds = persistedSector.getSeats().stream()
-                    .map(com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Seat::getCorrelationId)
+                    .map(seat -> normalize(seat.getCorrelationId()))
                     .collect(Collectors.toSet());
 
             Set<String> incomingSeatIds = incomingSeats.stream()
-                    .map(seat -> seat.getCorrelationId().id())
+                    .map(seat -> normalize(seat.getCorrelationId().id()))
                     .collect(Collectors.toSet());
 
             if (incomingSeatIds.size() != incomingSeats.size()
@@ -204,29 +206,29 @@ public class WorkOfunitEventRepository implements EventRepository {
 //        );
 //    }
 
-    private void ensureSameIdentities(
-            String itemType,
-            Set<String> persisted,
-            Set<String> incoming,
-            Event event) {
-
-        if (!persisted.equals(incoming)) {
-
-            Set<String> missing = new HashSet<>(persisted);
-            missing.removeAll(incoming);
-
-            Set<String> unexpected = new HashSet<>(incoming);
-            unexpected.removeAll(persisted);
-
-            throw new IllegalStateException(
-                    "Immutable event structure changed. Event: "
-                            + event.getCorrelationId().id()
-                            + ". Type: " + itemType
-                            + ". Missing: " + missing
-                            + ". Unexpected: " + unexpected
-            );
-        }
-    }
+//    private void ensureSameIdentities(
+//            String itemType,
+//            Set<String> persisted,
+//            Set<String> incoming,
+//            Event event) {
+//
+//        if (!persisted.equals(incoming)) {
+//
+//            Set<String> missing = new HashSet<>(persisted);
+//            missing.removeAll(incoming);
+//
+//            Set<String> unexpected = new HashSet<>(incoming);
+//            unexpected.removeAll(persisted);
+//
+//            throw new IllegalStateException(
+//                    "Immutable event structure changed. Event: "
+//                            + event.getCorrelationId().id()
+//                            + ". Type: " + itemType
+//                            + ". Missing: " + missing
+//                            + ". Unexpected: " + unexpected
+//            );
+//        }
+//    }
 
     private String normalize(String value) {
 

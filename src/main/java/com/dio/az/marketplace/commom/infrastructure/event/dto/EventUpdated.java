@@ -16,7 +16,8 @@ public record EventUpdated(String id, List<Sector> sectors ) {
     public record Sector(String id, BigDecimal price, List<Seat> seats){
         public static Sector from(EventMetadata.Sector sector, List<EventMetadata.Seat> allSeats){
             List<Seat> sectorSeats = allSeats.stream()
-                    .filter(seat -> seat.getSectorName().equals(sector.getName()))
+                    .filter(seat -> seat.getSectorName().strip()
+                            .equals(sector.getName().strip()))
                     .map(Seat::from)
                     .toList();
             return new Sector(sector.getName(), sector.getPrice(),sectorSeats);
