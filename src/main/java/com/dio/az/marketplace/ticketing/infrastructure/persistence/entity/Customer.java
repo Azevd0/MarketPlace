@@ -13,6 +13,8 @@ import java.util.UUID;
 public class Customer {
     @Id
     private UUID id;
+    
+    @Column(nullable = false, unique = true)
     private UUID correlationId;
 
     @NotBlank

@@ -8,4 +8,5 @@ import java.util.UUID;
 
 @RepositoryRestResource(exported = false, path = "_customer")
 public interface CustomerCRUDRepository extends CrudRepository<Customer, UUID> {
+    boolean existsByCorrelationId(UUID correlationId);
 }
