@@ -31,5 +31,10 @@ public class TicketEventConsumer {
         );
 
         createEventUseCase.execute(event);
+
+        logger.info(
+                "EventUpdated successfully processed. EventId: {}",
+                event.id()
+        );
     }
 }
