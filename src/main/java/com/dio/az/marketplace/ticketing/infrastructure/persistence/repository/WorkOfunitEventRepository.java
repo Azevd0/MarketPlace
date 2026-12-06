@@ -236,7 +236,7 @@ public class WorkOfunitEventRepository implements EventRepository {
             );
         }
 
-        return value.strip().toLowerCase(Locale.ROOT);
+        return value;
     }
 
     @Override

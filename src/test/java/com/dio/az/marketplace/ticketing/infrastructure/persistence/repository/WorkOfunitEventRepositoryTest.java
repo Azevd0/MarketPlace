@@ -183,6 +183,148 @@ class WorkOfunitEventRepositoryTest {
         ));
     }
 
+    @Test
+    void shouldRejectSectorNameChangeWithDifferentCapitalization() {
+
+        UUID correlationId = UUID.randomUUID();
+
+        var existingEvent =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event(
+                        UUID.randomUUID(),
+                        correlationId,
+                        List.of()
+                );
+
+        var persistedSector =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector(
+                        UUID.randomUUID(),
+                        "VIP",
+                        new BigDecimal("100.00"),
+                        List.of()
+                );
+
+        when(eventCRUDRepository.findByCorrelationId(correlationId))
+                .thenReturn(Optional.of(existingEvent));
+
+        when(eventCRUDRepository.findSectorsWithSeatsByEventCorrelationId(correlationId))
+                .thenReturn(List.of(persistedSector));
+
+        Event incomingEvent = new Event();
+        incomingEvent.setId(UUID.randomUUID());
+        incomingEvent.setCorrelationId(new EventId(correlationId));
+
+        incomingEvent.setSeats(Map.of(
+                new Sector("Vip", new BigDecimal("200.00")),
+                List.of()
+        ));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> repository.save(incomingEvent)
+        );
+
+        assertEquals(
+                new BigDecimal("100.00"),
+                persistedSector.getPrice()
+        );
+    }
+    @Test
+    void shouldRejectSeatCodeChangeWithDifferentCapitalization() {
+
+        UUID correlationId = UUID.randomUUID();
+
+        var existingEvent =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event(
+                        UUID.randomUUID(),
+                        correlationId,
+                        List.of()
+                );
+
+        var persistedSeat =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Seat(
+                        UUID.randomUUID(),
+                        "VIP-A1"
+                );
+
+        var persistedSector =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector(
+                        UUID.randomUUID(),
+                        "VIP",
+                        new BigDecimal("100.00"),
+                        List.of(persistedSeat)
+                );
+
+        when(eventCRUDRepository.findByCorrelationId(correlationId))
+                .thenReturn(Optional.of(existingEvent));
+
+        when(eventCRUDRepository.findSectorsWithSeatsByEventCorrelationId(correlationId))
+                .thenReturn(List.of(persistedSector));
+
+        Event incomingEvent = new Event();
+        incomingEvent.setId(UUID.randomUUID());
+        incomingEvent.setCorrelationId(new EventId(correlationId));
+
+        incomingEvent.setSeats(Map.of(
+                new Sector("VIP", new BigDecimal("200.00")),
+                List.of(new Seat("vip-a1"))
+        ));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> repository.save(incomingEvent)
+        );
+
+        assertEquals(
+                "VIP-A1",
+                persistedSeat.getCorrelationId()
+        );
+
+        assertEquals(
+                new BigDecimal("100.00"),
+                persistedSector.getPrice()
+        );
+    }
+    @Test
+    void shouldRejectSectorNameChangeWithWhitespace() {
+
+        UUID correlationId = UUID.randomUUID();
+
+        var existingEvent =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event(
+                        UUID.randomUUID(),
+                        correlationId,
+                        List.of()
+                );
+
+        var persistedSector =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector(
+                        UUID.randomUUID(),
+                        "VIP",
+                        new BigDecimal("100.00"),
+                        List.of()
+                );
+
+        when(eventCRUDRepository.findByCorrelationId(correlationId))
+                .thenReturn(Optional.of(existingEvent));
+
+        when(eventCRUDRepository.findSectorsWithSeatsByEventCorrelationId(correlationId))
+                .thenReturn(List.of(persistedSector));
+
+        Event incomingEvent = new Event();
+        incomingEvent.setId(UUID.randomUUID());
+        incomingEvent.setCorrelationId(new EventId(correlationId));
+
+        incomingEvent.setSeats(Map.of(
+                new Sector(" VIP ", new BigDecimal("200.00")),
+                List.of()
+        ));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> repository.save(incomingEvent)
+        );
+    }
+
 
     @Test
     void shouldRejectSectorStructureChanges() {

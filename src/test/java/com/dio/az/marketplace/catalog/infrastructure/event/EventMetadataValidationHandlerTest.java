@@ -39,6 +39,55 @@ class EventMetadataValidationHandlerTest {
         assertThatCode(() -> handler.handleBeforeCreate(metadata))
                 .doesNotThrowAnyException();
     }
+    @Test
+    void shouldRejectSectorNameUpdateWithWhitespaceChange() {
+
+        EventMetadata existing = createValidMetadata();
+        EventMetadata updated = createValidMetadata();
+
+        updated.getSectors().getFirst().setName(" VIP ");
+
+        when(repository.findById(METADATA_ID))
+                .thenReturn(Optional.of(existing));
+
+        assertStatus(
+                HttpStatus.CONFLICT,
+                () -> handler.handleBeforeSave(updated)
+        );
+    }
+
+    @Test
+    void shouldRejectSeatCodeUpdateWithWhitespaceChange() {
+
+        EventMetadata existing = createValidMetadata();
+        EventMetadata updated = createValidMetadata();
+
+        updated.getSeats().getFirst().setCode(" VIP-A1 ");
+
+        when(repository.findById(METADATA_ID))
+                .thenReturn(Optional.of(existing));
+
+        assertStatus(
+                HttpStatus.CONFLICT,
+                () -> handler.handleBeforeSave(updated)
+        );
+    }
+    @Test
+    void shouldRejectSeatSectorNameUpdateWithWhitespaceChange() {
+
+        EventMetadata existing = createValidMetadata();
+        EventMetadata updated = createValidMetadata();
+
+        updated.getSeats().getFirst().setSectorName(" VIP ");
+
+        when(repository.findById(METADATA_ID))
+                .thenReturn(Optional.of(existing));
+
+        assertStatus(
+                HttpStatus.CONFLICT,
+                () -> handler.handleBeforeSave(updated)
+        );
+    }
 
     @Test
     void shouldRejectDuplicatedSectorNames() {

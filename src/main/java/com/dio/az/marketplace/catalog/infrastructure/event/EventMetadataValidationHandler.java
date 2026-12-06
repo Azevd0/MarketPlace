@@ -122,18 +122,24 @@ public class EventMetadataValidationHandler {
     }
 
     private Set<String> getSectorNames(EventMetadata metadata) {
+        if (metadata.getSectors() == null) {
+            return Set.of();
+        }
 
         return metadata.getSectors().stream()
-                .map(sector -> normalize(sector.getName()))
+                .map(EventMetadata.Sector::getName)
                 .collect(java.util.stream.Collectors.toSet());
     }
 
     private Set<SeatIdentity> getSeatIdentities(EventMetadata metadata) {
+        if (metadata.getSeats() == null) {
+            return Set.of();
+        }
 
         return metadata.getSeats().stream()
                 .map(seat -> new SeatIdentity(
-                        normalize(seat.getSectorName()),
-                        normalize(seat.getCode())
+                        seat.getSectorName(),
+                        seat.getCode()
                 ))
                 .collect(java.util.stream.Collectors.toSet());
     }
