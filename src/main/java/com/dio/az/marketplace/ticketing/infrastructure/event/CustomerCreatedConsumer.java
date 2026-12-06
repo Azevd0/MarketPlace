@@ -2,6 +2,7 @@ package com.dio.az.marketplace.ticketing.infrastructure.event;
 
 import com.dio.az.marketplace.commom.infrastructure.event.dto.CustomerCreated;
 import com.dio.az.marketplace.ticketing.application.CreateCustomerUsecase;
+import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.CustomerCreatedCommandMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -14,10 +15,13 @@ public class CustomerCreatedConsumer {
             LoggerFactory.getLogger(CustomerCreatedConsumer.class);
 
     private final CreateCustomerUsecase createCustomerUsecase;
+    private final CustomerCreatedCommandMapper mapper;
 
     public CustomerCreatedConsumer(
-            CreateCustomerUsecase createCustomerUsecase) {
+            CreateCustomerUsecase createCustomerUsecase,
+            CustomerCreatedCommandMapper mapper) {
         this.createCustomerUsecase = createCustomerUsecase;
+        this.mapper = mapper;
     }
 
     @KafkaListener(
@@ -31,6 +35,8 @@ public class CustomerCreatedConsumer {
                 event.id()
         );
 
-        createCustomerUsecase.execute(event);
+        var command = mapper.toCommand(event);
+
+        createCustomerUsecase.execute(command);
     }
 }

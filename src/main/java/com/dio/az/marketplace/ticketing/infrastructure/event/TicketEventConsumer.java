@@ -2,6 +2,7 @@ package com.dio.az.marketplace.ticketing.infrastructure.event;
 
 import com.dio.az.marketplace.commom.infrastructure.event.dto.EventUpdated;
 import com.dio.az.marketplace.ticketing.application.CreateEventUseCase;
+import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.EventUpdatedCommandMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -14,9 +15,13 @@ public class TicketEventConsumer {
             LoggerFactory.getLogger(TicketEventConsumer.class);
 
     private final CreateEventUseCase createEventUseCase;
+    private final EventUpdatedCommandMapper mapper;
 
-    public TicketEventConsumer(CreateEventUseCase createEventUseCase) {
+    public TicketEventConsumer(
+            CreateEventUseCase createEventUseCase,
+            EventUpdatedCommandMapper mapper) {
         this.createEventUseCase = createEventUseCase;
+        this.mapper = mapper;
     }
 
     @KafkaListener(
@@ -30,7 +35,9 @@ public class TicketEventConsumer {
                 event.id()
         );
 
-        createEventUseCase.execute(event);
+        var command = mapper.toCommand(event);
+
+        createEventUseCase.execute(command);
 
         logger.info(
                 "EventUpdated successfully processed. EventId: {}",

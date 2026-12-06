@@ -1,6 +1,6 @@
 package com.dio.az.marketplace.ticketing.application;
 
-import com.dio.az.marketplace.commom.infrastructure.event.dto.CustomerCreated;
+import com.dio.az.marketplace.ticketing.application.command.CreateCustomerCommand;
 import com.dio.az.marketplace.ticketing.domain.customer.Customer;
 import com.dio.az.marketplace.ticketing.domain.customer.CustomerId;
 import com.dio.az.marketplace.ticketing.domain.customer.CustomerRepository;
@@ -19,23 +19,29 @@ public class CreateCustomerUsecase {
     public CreateCustomerUsecase(CustomerRepository customerRepository) {
         this.customerRepository = customerRepository;
     }
-    public void execute(CustomerCreated event) {
 
-        var customerId = new CustomerId(event.id());
+    public void execute(CreateCustomerCommand command) {
+
+        var customerId = new CustomerId(command.customerId());
 
         if (customerRepository.existsByCorrelationId(customerId)) {
             logger.info(
                     "Customer already processed. CustomerId: {}",
-                    event.id()
+                    command.customerId()
             );
             return;
         }
-        var customer = new Customer(event.id(), event.name());
+
+        var customer = new Customer(
+                command.customerId().toString(),
+                command.name()
+        );
+
         customerRepository.save(customer);
 
         logger.info(
                 "Customer successfully created. CustomerId: {}",
-                event.id()
+                command.customerId()
         );
     }
 }

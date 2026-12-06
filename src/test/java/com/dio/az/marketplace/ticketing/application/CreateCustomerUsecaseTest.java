@@ -1,6 +1,6 @@
 package com.dio.az.marketplace.ticketing.application;
 
-import com.dio.az.marketplace.commom.infrastructure.event.dto.CustomerCreated;
+import com.dio.az.marketplace.ticketing.application.command.CreateCustomerCommand;
 import com.dio.az.marketplace.ticketing.domain.customer.CustomerId;
 import com.dio.az.marketplace.ticketing.domain.customer.CustomerRepository;
 import org.junit.jupiter.api.Test;
@@ -27,8 +27,8 @@ class CreateCustomerUsecaseTest {
 
         UUID customerUUID = UUID.randomUUID();
 
-        CustomerCreated event = new CustomerCreated(
-                customerUUID.toString(),
+        CreateCustomerCommand command = new CreateCustomerCommand(
+                customerUUID,
                 "Davyson Azevedo"
         );
 
@@ -37,9 +37,10 @@ class CreateCustomerUsecaseTest {
         when(customerRepository.existsByCorrelationId(customerId))
                 .thenReturn(false);
 
-        createCustomerUsecase.execute(event);
+        createCustomerUsecase.execute(command);
 
         verify(customerRepository).existsByCorrelationId(customerId);
+
         verify(customerRepository).save(argThat(customer ->
                 customer.getCorrelationId().equals(customerId)
                         && customer.getName().equals("Davyson Azevedo")
@@ -53,8 +54,8 @@ class CreateCustomerUsecaseTest {
 
         UUID customerUUID = UUID.randomUUID();
 
-        CustomerCreated event = new CustomerCreated(
-                customerUUID.toString(),
+        CreateCustomerCommand command = new CreateCustomerCommand(
+                customerUUID,
                 "Davyson Azevedo"
         );
 
@@ -63,7 +64,7 @@ class CreateCustomerUsecaseTest {
         when(customerRepository.existsByCorrelationId(customerId))
                 .thenReturn(true);
 
-        createCustomerUsecase.execute(event);
+        createCustomerUsecase.execute(command);
 
         verify(customerRepository).existsByCorrelationId(customerId);
         verify(customerRepository, never()).save(any());
