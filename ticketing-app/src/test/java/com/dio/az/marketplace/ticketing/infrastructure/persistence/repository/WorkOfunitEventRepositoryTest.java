@@ -94,7 +94,67 @@ class WorkOfunitEventRepositoryTest {
         assertEquals(domainSeat.getId(), savedSeat.getId());
         assertEquals("VIP-A1", savedSeat.getCorrelationId());
     }
+    @Test
+    void shouldNotDuplicateEventWhenSameUpdateIsReprocessed() {
 
+        UUID correlationId = UUID.randomUUID();
+        UUID persistedEventId = UUID.randomUUID();
+        UUID persistedSectorId = UUID.randomUUID();
+        UUID persistedSeatId = UUID.randomUUID();
+
+        var existingEvent =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event(
+                        persistedEventId,
+                        correlationId,
+                        List.of()
+                );
+
+        var persistedSeat =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Seat(
+                        persistedSeatId,
+                        "A01"
+                );
+
+        var persistedSector =
+                new com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Sector(
+                        persistedSectorId,
+                        "VIP",
+                        new BigDecimal("250.00"),
+                        List.of(persistedSeat)
+                );
+
+        when(eventCRUDRepository.findByCorrelationId(correlationId))
+                .thenReturn(Optional.of(existingEvent));
+
+        when(eventCRUDRepository.findSectorsWithSeatsByEventCorrelationId(correlationId))
+                .thenReturn(List.of(persistedSector));
+
+        Event firstDelivery = createIncomingEvent(correlationId);
+        Event secondDelivery = createIncomingEvent(correlationId);
+
+        repository.save(firstDelivery);
+        repository.save(secondDelivery);
+
+        assertEquals(persistedEventId, existingEvent.getId());
+        assertEquals(persistedSectorId, persistedSector.getId());
+        assertEquals(persistedSeatId, persistedSeat.getId());
+
+        assertEquals("VIP", persistedSector.getCorrelationId());
+        assertEquals("A01", persistedSeat.getCorrelationId());
+        assertEquals(new BigDecimal("250.00"), persistedSector.getPrice());
+
+        assertEquals(1, persistedSector.getSeats().size());
+
+        verify(eventCRUDRepository, times(2))
+                .findByCorrelationId(correlationId);
+
+        verify(eventCRUDRepository, times(2))
+                .findSectorsWithSeatsByEventCorrelationId(correlationId);
+
+        verify(eventCRUDRepository, never()).save(any(
+                com.dio.az.marketplace.ticketing.infrastructure.persistence.entity.Event.class
+        ));
+    }
 
     @Test
     void shouldUpdateSectorPriceAndPreserveExistingIdentities() {
@@ -493,5 +553,19 @@ class WorkOfunitEventRepositoryTest {
                 secondCustomer.id().toString(),
                 Duration.ofSeconds(45)
         );
+    }
+    private Event createIncomingEvent(UUID correlationId) {
+
+        Event event = new Event();
+
+        event.setId(UUID.randomUUID());
+        event.setCorrelationId(new EventId(correlationId));
+
+        event.setSeats(Map.of(
+                new Sector("VIP", new BigDecimal("250.00")),
+                List.of(new Seat("A01"))
+        ));
+
+        return event;
     }
 }
