@@ -5,6 +5,7 @@ import com.dio.az.marketplace.ticketing.application.CreateCustomerUsecase;
 import com.dio.az.marketplace.ticketing.application.command.CreateCustomerCommand;
 import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.CustomerCreatedCommandMapper;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -21,31 +22,39 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.serializer.JacksonJsonDeserializer;
 import org.springframework.kafka.support.serializer.JacksonJsonSerializer;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.*;
 
 @SpringJUnitConfig(
         classes = CustomerCreatedConsumerKafkaIntegrationTest.KafkaTestConfiguration.class
 )
 @EmbeddedKafka(
         partitions = 1,
-        topics = "customer-created",
+        topics = {
+                "customer-created",
+                "customer-created-dlt"
+        },
         bootstrapServersProperty = "spring.kafka.bootstrap-servers"
 )
 @TestPropertySource(properties =
@@ -56,6 +65,9 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
 
     @Autowired
     private KafkaTemplate<String, CustomerCreated> kafkaTemplate;
+
+    @Autowired
+    private EmbeddedKafkaBroker embeddedKafka;
 
     @MockitoBean
     private CreateCustomerUsecase createCustomerUsecase;
@@ -83,6 +95,108 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
 
         verify(createCustomerUsecase, timeout(10_000).times(2))
                 .execute(any(CreateCustomerCommand.class));
+    }
+    @Test
+    void shouldSendPoisonMessageToDltAndProcessNextMessage()
+            throws Exception {
+
+        UUID failingCustomerId = UUID.randomUUID();
+        UUID nextCustomerId = UUID.randomUUID();
+
+        CustomerCreated failingEvent = new CustomerCreated(
+                failingCustomerId.toString(),
+                "Customer With Permanent Failure"
+        );
+
+        CustomerCreated nextEvent = new CustomerCreated(
+                nextCustomerId.toString(),
+                "Customer After Permanent Failure"
+        );
+
+        doAnswer(invocation -> {
+
+            CreateCustomerCommand command = invocation.getArgument(0);
+
+            if (command.customerId().equals(failingCustomerId)) {
+                throw new IllegalStateException(
+                        "Simulated permanent processing failure"
+                );
+            }
+
+            return null;
+
+        }).when(createCustomerUsecase)
+                .execute(any(CreateCustomerCommand.class));
+
+        Map<String, Object> consumerProperties =
+                KafkaTestUtils.consumerProps(
+                        embeddedKafka,
+                        "dlt-verification",
+                        false
+                );
+
+        var dltConsumerFactory =
+                new DefaultKafkaConsumerFactory<>(
+                        consumerProperties,
+                        new StringDeserializer(),
+                        new JacksonJsonDeserializer<>(CustomerCreated.class)
+                                .trustedPackages(
+                                        "com.dio.az.marketplace.contracts.event.dto"
+                                )
+                );
+
+        try (org.apache.kafka.clients.consumer.Consumer<String, CustomerCreated> dltConsumer =
+                     dltConsumerFactory.createConsumer()) {
+
+            embeddedKafka.consumeFromAnEmbeddedTopic(
+                    dltConsumer,
+                    "customer-created-dlt"
+            );
+
+            kafkaTemplate.send(
+                    "customer-created",
+                    failingCustomerId.toString(),
+                    failingEvent
+            ).get(10, TimeUnit.SECONDS);
+
+            kafkaTemplate.send(
+                    "customer-created",
+                    nextCustomerId.toString(),
+                    nextEvent
+            ).get(10, TimeUnit.SECONDS);
+
+            verify(createCustomerUsecase, timeout(15_000).times(10))
+                    .execute(argThat(command ->
+                            command.customerId().equals(failingCustomerId)
+                    ));
+
+            verify(createCustomerUsecase, timeout(15_000).times(1))
+                    .execute(argThat(command ->
+                            command.customerId().equals(nextCustomerId)
+                    ));
+
+            ConsumerRecord<String, CustomerCreated> deadLetterRecord =
+                    KafkaTestUtils.getSingleRecord(
+                            dltConsumer,
+                            "customer-created-dlt"
+                    );
+
+            assertEquals(
+                    failingCustomerId.toString(),
+                    deadLetterRecord.key()
+            );
+
+            assertEquals(
+                    failingEvent,
+                    deadLetterRecord.value()
+            );
+
+            assertNotNull(
+                    deadLetterRecord.headers().lastHeader(
+                            KafkaHeaders.DLT_EXCEPTION_MESSAGE
+                    )
+            );
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -155,14 +269,22 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
         @Bean(name = "kafkaListenerContainerFactory")
         ConcurrentKafkaListenerContainerFactory<String, CustomerCreated>
         kafkaListenerContainerFactory(
-                ConsumerFactory<String, CustomerCreated> consumerFactory) {
+                ConsumerFactory<String, CustomerCreated> consumerFactory,
+                KafkaTemplate<String, CustomerCreated> kafkaTemplate) {
 
             var factory =
                     new ConcurrentKafkaListenerContainerFactory<String, CustomerCreated>();
 
             factory.setConsumerFactory(consumerFactory);
 
-            factory.setCommonErrorHandler(new DefaultErrorHandler());
+            var recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate);
+
+            var errorHandler = new DefaultErrorHandler(
+                    recoverer,
+                    new FixedBackOff(0L, 9L)
+            );
+
+            factory.setCommonErrorHandler(errorHandler);
 
             return factory;
         }
