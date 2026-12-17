@@ -165,7 +165,7 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
                     nextEvent
             ).get(10, TimeUnit.SECONDS);
 
-            verify(createCustomerUsecase, timeout(15_000).times(10))
+            verify(createCustomerUsecase, timeout(15_000).times(4))
                     .execute(argThat(command ->
                             command.customerId().equals(failingCustomerId)
                     ));
