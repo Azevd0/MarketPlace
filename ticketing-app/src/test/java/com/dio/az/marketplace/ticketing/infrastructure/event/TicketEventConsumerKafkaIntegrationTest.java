@@ -21,7 +21,9 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.kafka.support.serializer.JacksonJsonDeserializer;
 import org.springframework.kafka.support.serializer.JacksonJsonSerializer;
 import org.springframework.kafka.test.context.EmbeddedKafka;
@@ -47,7 +49,10 @@ import static org.mockito.Mockito.verify;
 )
 @EmbeddedKafka(
         partitions = 1,
-        topics = "event-updated",
+        topics = {
+                "event-updated",
+                "event-updated-dlt"
+        },
         bootstrapServersProperty = "spring.kafka.bootstrap-servers"
 )
 @TestPropertySource(properties =
@@ -166,13 +171,27 @@ class TicketEventConsumerKafkaIntegrationTest {
         @Bean(name = "kafkaListenerContainerFactory")
         ConcurrentKafkaListenerContainerFactory<String, EventUpdated>
         kafkaListenerContainerFactory(
-                ConsumerFactory<String, EventUpdated> consumerFactory) {
+                ConsumerFactory<String, EventUpdated> consumerFactory,
+                KafkaTemplate<String, EventUpdated> kafkaTemplate) {
 
             var factory =
                     new ConcurrentKafkaListenerContainerFactory<String, EventUpdated>();
 
             factory.setConsumerFactory(consumerFactory);
-            factory.setCommonErrorHandler(new DefaultErrorHandler());
+
+            var recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate);
+
+            recoverer.setFailIfSendResultIsError(true);
+
+            var backOff = new ExponentialBackOffWithMaxRetries(3);
+
+            backOff.setInitialInterval(1_000L);
+            backOff.setMultiplier(2.0);
+            backOff.setMaxInterval(4_000L);
+
+            var errorHandler = new DefaultErrorHandler(recoverer, backOff);
+
+            factory.setCommonErrorHandler(errorHandler);
 
             return factory;
         }
