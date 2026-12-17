@@ -1,23 +1,24 @@
 # MarketPlace
 
-Aplicação backend para cadastro de clientes, catálogo de eventos e seleção de assentos. O projeto utiliza Spring Boot, Spring Data REST, MySQL, MongoDB, PostgreSQL e Redis.
+A backend application for customer registration, event catalog management, event metadata, and seat selection. The project is built with Java 21 and Spring Boot, using Spring Data REST, MySQL, MongoDB, PostgreSQL, and Redis.
 
-## Requisitos
+## Requirements
 
 - Java 21
-- Docker e Docker Compose
+- Docker Engine
+- Docker Compose
 - Git
 
-## 1. Clonar o projeto
+## 1. Clone the repository
 
 ```bash
 git clone https://github.com/Azevd0/MarketPlace.git
 cd MarketPlace
 ```
 
-## 2. Configurar as variáveis de ambiente
+## 2. Configure environment variables
 
-O Docker Compose utiliza variáveis definidas em um arquivo `.env` na raiz do projeto. Crie esse arquivo:
+The Docker Compose file expects a `.env` file in the project root. Create it with the following values for local development:
 
 ```bash
 cat > .env <<'EOF'
@@ -37,138 +38,140 @@ PG_PASSWORD=app
 EOF
 ```
 
-Esses valores são destinados ao ambiente local de desenvolvimento. Não reutilize senhas de desenvolvimento em produção.
+These credentials are only examples for a local environment. Do not use them in production.
 
-## 3. Iniciar os serviços de infraestrutura
+## 3. Start the infrastructure with Docker Compose
 
-Na raiz do projeto, execute:
+From the project root, start the infrastructure services:
 
 ```bash
 docker compose up -d
 ```
 
-O comando inicia os seguintes serviços:
+The Compose stack includes:
 
-| Serviço | Porta no host | Finalidade |
+| Service | Host port | Purpose |
 |---|---:|---|
-| MySQL (Registration) | 3307 | Persistência dos clientes |
-| MySQL (Catalog) | 3308 | Persistência dos eventos |
-| MongoDB | 27018 | Metadados dos eventos |
-| Redis (Catalog) | 6380 | Cache do catálogo |
-| PostgreSQL (Ticketing) | 5433 | Persistência de clientes e eventos para ticketing |
-| Redis (Ticketing) | 6381 | Locks durante a seleção de assentos |
+| Registration MySQL | 3307 | Customer registration data |
+| Catalog MySQL | 3308 | Event catalog data |
+| MongoDB | 27018 | Event metadata |
+| Catalog Redis | 6380 | Catalog cache |
+| Ticketing PostgreSQL | 5433 | Ticketing data |
+| Ticketing Redis | 6381 | Seat-selection locks |
 
-Confira se os containers estão em execução:
+Check the container status:
 
 ```bash
 docker compose ps
 ```
 
-Para acompanhar os logs:
+Follow the service logs if needed:
 
 ```bash
 docker compose logs -f
 ```
 
-Os dados são mantidos em volumes Docker. Para parar os serviços sem apagar os dados:
+To stop the containers without removing their persisted volumes:
 
 ```bash
 docker compose down
 ```
 
-## 4. Iniciar a aplicação
+## 4. Run the application
 
-Com os serviços de infraestrutura em execução, inicie o Spring Boot:
+Once the infrastructure is running, start the Spring Boot application from the project root:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-A API ficará disponível em:
+The API is available at:
 
 ```text
 http://localhost:8080
 ```
 
-## 5. Explorando a API com HAL Explorer
+## 5. Explore the API with HAL Explorer
 
-A API utiliza **Spring Data REST** para expor os repositórios como recursos REST. Por isso, além de consumir os endpoints diretamente, você pode navegar pelos recursos e descobrir as operações disponíveis usando o **HAL Explorer**.
+The API uses **Spring Data REST** to expose repository resources as REST endpoints. This means you can inspect the available resources and navigate their links through **HAL Explorer**, instead of having to memorize every repository endpoint.
 
-Abra:
+With the application running, open:
 
 **[http://localhost:8080/explorer](http://localhost:8080/explorer)**
 
-O HAL Explorer apresenta os links publicados pela API. A partir da página inicial, siga os links de `customers`, `events` e `eventMetadata` para navegar pelos recursos. Os links retornados pela própria API são a referência para os caminhos disponíveis.
+Start at the API root and follow the repository links shown by HAL Explorer. You should use those links as the source of truth for the resource paths exposed by the running application.
 
-Os exemplos abaixo utilizam `curl`, mas as mesmas requisições podem ser feitas pelo Postman ou pelo próprio HAL Explorer.
+The examples below use `curl`. You can also send the same requests using Postman or HAL Explorer.
 
 ---
 
-# Fluxo de utilização da API
+# API Usage
 
-O fluxo básico é:
+The basic workflow is:
 
-1. Criar um customer.
-2. Criar um event.
-3. Criar os metadados do event, incluindo setores e assentos.
-4. Selecionar um assento para o customer.
+1. Create a customer.
+2. Create an event.
+3. Create metadata for that event, including its sectors and seats.
+4. Select a seat for the customer.
 
-Use os identificadores retornados pelas etapas anteriores nas próximas requisições.
+Keep the identifiers returned by the API. They are required by the following steps.
 
-## 6. Criar um customer
+## 6. Create a customer
 
-Envie uma requisição `POST` para `/customers`:
+Create a customer by sending a `POST` request to `/customers`:
 
 ```bash
 curl -i -X POST http://localhost:8080/customers \
   -H "Content-Type: application/json" \
   -H "Accept: application/hal+json" \
   -d '{
-    "firstName": "Davyson",
-    "lastName": "Azevedo",
-    "email": "davyson@example.com",
+    "firstName": "Alex",
+    "lastName": "Morgan",
+    "email": "alex.morgan@example.com",
     "address": {
-      "street": "Rua Exemplo",
+      "street": "Example Street, 100",
       "postalCode": "70000-000",
-      "city": "Brasília",
+      "city": "Brasilia",
       "state": "DF"
     }
   }'
 ```
 
-O identificador do customer é gerado pela aplicação. Guarde o campo `id` retornado: ele será utilizado no header `X-CUSTOMER-ID` durante a seleção do assento.
+The customer ID is generated by the application. Save the returned `id`; you will need it in the `X-CUSTOMER-ID` header when selecting a seat.
 
-A criação do customer também dispara um evento interno que replica seus dados para o contexto de ticketing. Essa atualização é assíncrona; aguarde o processamento antes de tentar selecionar um assento.
+The email address must be unique.
 
-## 7. Criar um event
+## 7. Create an event
 
-Envie uma requisição `POST` para `/events`:
+Create an event by sending a `POST` request to `/events`:
 
 ```bash
 curl -i -X POST http://localhost:8080/events \
   -H "Content-Type: application/json" \
   -H "Accept: application/hal+json" \
   -d '{
-    "title": "Show de Exemplo",
+    "title": "Example Live Show",
     "date": "2027-06-15T20:00:00Z"
   }'
 ```
 
-A aplicação gera o identificador do evento. Guarde o `id) retornado. Ele será utilizado para associar os metadados ao evento e, posteriormente, para selecionar um assento.
+The event ID is generated by the application. Save the returned `id`; it will be used to associate metadata with this event and to select a seat later.
 
-## 8. Criar os metadados do event
+The `date` field must be an ISO-8601 date-time value.
 
-Os metadados são armazenados no MongoDB e são vinculados ao evento pelo campo `eventId`. Use o UUID retornado na criação do evento.
+## 8. Create event metadata
 
-Envie uma requisição `POST` para `/eventMetadata`:
+Event metadata is stored separately from the event itself. It is associated with the event through the `eventId` field, which must contain the UUID returned in the previous step.
+
+Use the event metadata collection link exposed by HAL Explorer (the default Spring Data REST collection path is `/eventMetadatas`) and send a `POST` request:
 
 ```bash
-curl -i -X POST http://localhost:8080/eventMetadata \
+curl -i -X POST http://localhost:8080/eventMetadatas \
   -H "Content-Type: application/json" \
   -H "Accept: application/hal+json" \
   -d '{
-    "eventId": "COLE-AQUI-O-UUID-DO-EVENT",
-    "eventDescription": "Apresentação musical ao vivo.",
+    "eventId": "REPLACE-WITH-THE-EVENT-UUID",
+    "eventDescription": "A live music performance.",
     "technicalRequirements": {
       "minimumAge": 18,
       "doorsOpenAt": "19:00",
@@ -176,7 +179,7 @@ curl -i -X POST http://localhost:8080/eventMetadata \
     },
     "sectors": [
       {
-        "name": "PISTA",
+        "name": "FLOOR",
         "price": 120.00
       },
       {
@@ -187,11 +190,11 @@ curl -i -X POST http://localhost:8080/eventMetadata \
     "seats": [
       {
         "code": "A01",
-        "sectorName": "PISTA"
+        "sectorName": "FLOOR"
       },
       {
         "code": "A02",
-        "sectorName": "PISTA"
+        "sectorName": "FLOOR"
       },
       {
         "code": "B01",
@@ -201,60 +204,64 @@ curl -i -X POST http://localhost:8080/eventMetadata \
   }'
 ```
 
-Cada setor possui um nome e um preço. Cada assento possui um código e referencia o setor ao qual pertence por meio de `sectorName`.
+Replace `REPLACE-WITH-THE-EVENT-UUID` with the actual event ID.
 
-### Regras importantes dos metadados
+### Metadata structure and validation
 
-- Os nomes dos setores não podem ser vazios ou duplicados.
-- Os códigos dos assentos e os nomes dos setores não podem ser vazios.
-- Todo assento precisa referenciar um setor existente.
-- Não pode haver códigos de assento duplicados dentro do mesmo setor.
-- Depois da criação, a estrutura de setores e assentos não pode ser alterada. Os nomes dos setores e os códigos dos assentos funcionam como identificadores estáveis.
+- `eventDescription` is a textual description of the event.
+- `technicalRequirements` is a map for additional event requirements.
+- Each sector has a `name` and a `price`.
+- Each seat has a `code` and a `sectorName` that references an existing sector.
+- Sector names must not be blank or duplicated. Duplicate checks are case-insensitive.
+- Seat codes and sector names must not be blank.
+- A seat cannot reference a sector that does not exist.
+- Seat codes must be unique within their sector. Duplicate checks are case-insensitive.
+- After metadata creation, the sector names and seat identities (sector name + seat code) cannot be changed. Other metadata, such as prices and descriptions, can be updated without changing that structure.
 
-Ao salvar os metadados, a aplicação publica um evento interno `EventUpdated`. O contexto de ticketing consome esse evento de forma assíncrona e cria ou atualiza sua representação do evento, setores e assentos. Aguarde esse processamento antes de selecionar um assento.
+The metadata document receives its own MongoDB ID. For seat selection, however, you must use the event UUID in the `eventId` field—not the metadata document ID.
 
-## 9. Selecionar um assento
+## 9. Select a seat
 
-A seleção é feita pelo endpoint:
+Seat selection is handled by the following endpoint:
 
 ```text
 POST /ticketing/events/{eventId}/seats/select
 ```
 
-A requisição precisa de:
+The request requires:
 
-- `eventId`: UUID do evento criado na etapa 7.
-- `X-CUSTOMER-ID`: UUID do customer criado na etapa 6.
-- `id`: código do assento definido nos metadados, por exemplo `A01`.
+- `eventId`: the UUID returned when the event was created.
+- `X-CUSTOMER-ID`: the UUID returned when the customer was created.
+- Request body `id`: the seat code defined in the event metadata.
 
-Exemplo:
+Example:
 
 ```bash
 curl -i -X POST \
-  "http://localhost:8080/ticketing/events/COLE-AQUI-O-UUID-DO-EVENT/seats/select" \
+  "http://localhost:8080/ticketing/events/REPLACE-WITH-THE-EVENT-UUID/seats/select" \
   -H "Content-Type: application/json" \
-  -H "X-CUSTOMER-ID: COLE-AQUI-O-UUID-DO-CUSTOMER" \
+  -H "X-CUSTOMER-ID: REPLACE-WITH-THE-CUSTOMER-UUID" \
   -d '{
     "id": "A01"
   }'
 ```
 
-Uma seleção aceita retorna **HTTP 201 Created**. Se o assento não existir ou já estiver reservado/bloqueado, a API retornará um erro correspondente.
+Replace both placeholders with the IDs returned in steps 6 and 7. The `id` in the JSON body is the seat code (for example, `A01`), not the MongoDB metadata ID.
 
----
+A successful selection returns **HTTP 201 Created**. If the seat is unavailable or the request violates a business rule, the API responds with the corresponding error status.
 
-## 10. Consultar a vitrine de eventos
+## 10. Quick reference
 
-Para consultar os eventos disponíveis e seus metadados, utilize:
+| Action | Method | Resource |
+|---|---|---|
+| Create a customer | POST | `/customers` |
+| Create an event | POST | `/events` |
+| Create event metadata | POST | `/eventMetadatas` (confirm the repository link in HAL Explorer) |
+| Select a seat | POST | `/ticketing/events/{eventId}/seats/select` |
 
-```bash
-curl -H "Accept: application/json" http://localhost:8080/showcase
-```
+## Notes
 
-A resposta inclui os dados do evento e, quando os metadados já estiverem associados, sua descrição, requisitos técnicos e assentos agrupados por setor.
-
-## Observações
-
-- A criação de customer e a sincronização de eventos com o contexto de ticketing são processos assíncronos. Não presuma que a réplica estará pronta imediatamente após a resposta HTTP; aguarde o processamento antes de seguir para a seleção.
-- O HAL Explorer permite descobrir os links dos repositórios expostos pelo Spring Data REST e navegar pelas representações HAL.
-- Os exemplos utilizam dados fictícios e devem ser adaptados ao ambiente local.
+- Use the IDs returned by the API; do not create your own customer or event UUIDs.
+- The event UUID and the MongoDB metadata document ID are different identifiers.
+- HAL Explorer is the interactive entry point for discovering Spring Data REST repository resources and their available links.
+- The examples use fictional data and are intended for local development.
