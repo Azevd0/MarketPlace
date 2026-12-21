@@ -5,7 +5,9 @@ import com.dio.az.marketplace.ticketing.application.CreateEventUseCase;
 import com.dio.az.marketplace.ticketing.application.command.UpdateEventCommand;
 import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.EventUpdatedCommandMapper;
 import com.dio.az.marketplace.ticketing.infrastructure.kafka.TicketingKafkaRetryPolicy;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -24,10 +26,12 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.serializer.JacksonJsonDeserializer;
 import org.springframework.kafka.support.serializer.JacksonJsonSerializer;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -40,7 +44,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -64,6 +72,9 @@ class TicketEventConsumerKafkaIntegrationTest {
 
     @Autowired
     private KafkaTemplate<String, EventUpdated> kafkaTemplate;
+
+    @Autowired
+    private EmbeddedKafkaBroker embeddedKafka;
 
     @MockitoBean
     private CreateEventUseCase createEventUseCase;
@@ -100,6 +111,134 @@ class TicketEventConsumerKafkaIntegrationTest {
 
         verify(createEventUseCase, timeout(10_000).times(2))
                 .execute(any(UpdateEventCommand.class));
+    }
+
+    @Test
+    void shouldSendPoisonMessageToDltAndProcessNextMessage()
+            throws Exception {
+
+        UUID failingEventId = UUID.randomUUID();
+        UUID nextEventId = UUID.randomUUID();
+
+        EventUpdated failingEvent = new EventUpdated(
+                failingEventId.toString(),
+                List.of(
+                        new EventUpdated.Sector(
+                                "VIP",
+                                new BigDecimal("250.00"),
+                                List.of(
+                                        new EventUpdated.Seat("A01")
+                                )
+                        )
+                )
+        );
+
+        EventUpdated nextEvent = new EventUpdated(
+                nextEventId.toString(),
+                List.of(
+                        new EventUpdated.Sector(
+                                "GENERAL",
+                                new BigDecimal("100.00"),
+                                List.of(
+                                        new EventUpdated.Seat("B01")
+                                )
+                        )
+                )
+        );
+
+        /*
+         * The first event always fails.
+         * The next event succeeds.
+         *
+         * The failing event must be attempted four times:
+         * 1 initial delivery + 3 retries.
+         */
+        doAnswer(invocation -> {
+
+            UpdateEventCommand command = invocation.getArgument(0);
+
+            if (command.eventId().equals(failingEventId)) {
+                throw new IllegalStateException(
+                        "Simulated permanent event processing failure"
+                );
+            }
+
+            return null;
+
+        }).when(createEventUseCase)
+                .execute(any(UpdateEventCommand.class));
+
+        Map<String, Object> consumerProperties =
+                KafkaTestUtils.consumerProps(
+                        embeddedKafka,
+                        "event-updated-dlt-verification",
+                        false
+                );
+
+        var dltConsumerFactory =
+                new DefaultKafkaConsumerFactory<>(
+                        consumerProperties,
+                        new StringDeserializer(),
+                        new JacksonJsonDeserializer<>(EventUpdated.class)
+                                .trustedPackages(
+                                        "com.dio.az.marketplace.contracts.event.dto"
+                                )
+                );
+
+        try (Consumer<String, EventUpdated> dltConsumer =
+                     dltConsumerFactory.createConsumer()) {
+
+            embeddedKafka.consumeFromAnEmbeddedTopic(
+                    dltConsumer,
+                    "event-updated-dlt"
+            );
+
+            kafkaTemplate.send(
+                    "event-updated",
+                    failingEventId.toString(),
+                    failingEvent
+            ).get(10, TimeUnit.SECONDS);
+
+            kafkaTemplate.send(
+                    "event-updated",
+                    nextEventId.toString(),
+                    nextEvent
+            ).get(10, TimeUnit.SECONDS);
+
+            // The poison message must be delivered four times.
+            verify(createEventUseCase, timeout(15_000).times(4))
+                    .execute(argThat(command ->
+                            command.eventId().equals(failingEventId)
+                    ));
+
+            // The message after the poison message must still be processed.
+            verify(createEventUseCase, timeout(15_000).times(1))
+                    .execute(argThat(command ->
+                            command.eventId().equals(nextEventId)
+                    ));
+
+            ConsumerRecord<String, EventUpdated> deadLetterRecord =
+                    KafkaTestUtils.getSingleRecord(
+                            dltConsumer,
+                            "event-updated-dlt"
+                    );
+
+            assertEquals(
+                    failingEventId.toString(),
+                    deadLetterRecord.key()
+            );
+
+            assertEquals(
+                    failingEvent,
+                    deadLetterRecord.value()
+            );
+
+            assertNotNull(
+                    deadLetterRecord.headers().lastHeader(
+                            KafkaHeaders.DLT_EXCEPTION_MESSAGE
+                    )
+            );
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
