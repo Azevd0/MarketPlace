@@ -1,7 +1,7 @@
 package com.dio.az.marketplace.ticketing.infrastructure.event;
 
 import com.dio.az.marketplace.contracts.event.dto.CustomerCreated;
-import com.dio.az.marketplace.ticketing.application.CreateCustomerUsecase;
+import com.dio.az.marketplace.ticketing.application.port.in.CreateCustomerInputPort;
 import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.CustomerCreatedCommandMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,13 +14,11 @@ public class CustomerCreatedConsumer {
     private static final Logger logger =
             LoggerFactory.getLogger(CustomerCreatedConsumer.class);
 
-    private final CreateCustomerUsecase createCustomerUsecase;
+    private final CreateCustomerInputPort createCustomerInputPort;
     private final CustomerCreatedCommandMapper mapper;
 
-    public CustomerCreatedConsumer(
-            CreateCustomerUsecase createCustomerUsecase,
-            CustomerCreatedCommandMapper mapper) {
-        this.createCustomerUsecase = createCustomerUsecase;
+    public CustomerCreatedConsumer(CreateCustomerInputPort createCustomerInputPort, CustomerCreatedCommandMapper mapper) {
+        this.createCustomerInputPort = createCustomerInputPort;
         this.mapper = mapper;
     }
 
@@ -37,6 +35,6 @@ public class CustomerCreatedConsumer {
 
         var command = mapper.toCommand(event);
 
-        createCustomerUsecase.execute(command);
+        createCustomerInputPort.execute(command);
     }
 }

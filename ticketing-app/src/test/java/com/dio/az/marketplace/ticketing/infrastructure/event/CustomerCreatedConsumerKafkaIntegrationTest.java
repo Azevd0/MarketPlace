@@ -1,7 +1,7 @@
 package com.dio.az.marketplace.ticketing.infrastructure.event;
 
 import com.dio.az.marketplace.contracts.event.dto.CustomerCreated;
-import com.dio.az.marketplace.ticketing.application.CreateCustomerUsecase;
+import com.dio.az.marketplace.ticketing.application.port.in.CreateCustomerInputPort;
 import com.dio.az.marketplace.ticketing.application.command.CreateCustomerCommand;
 import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.CustomerCreatedCommandMapper;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -70,7 +70,7 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
     private EmbeddedKafkaBroker embeddedKafka;
 
     @MockitoBean
-    private CreateCustomerUsecase createCustomerUsecase;
+    private CreateCustomerInputPort createCustomerInputPort;
 
     @Test
     void shouldRetryMessageWhenProcessingFailsTemporarily() throws Exception {
@@ -84,7 +84,7 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
 
         doThrow(new IllegalStateException("Simulated temporary failure"))
                 .doNothing()
-                .when(createCustomerUsecase)
+                .when(createCustomerInputPort)
                 .execute(any(CreateCustomerCommand.class));
 
         kafkaTemplate.send(
@@ -93,7 +93,7 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
                 event
         ).get(10, TimeUnit.SECONDS);
 
-        verify(createCustomerUsecase, timeout(10_000).times(2))
+        verify(createCustomerInputPort, timeout(10_000).times(2))
                 .execute(any(CreateCustomerCommand.class));
     }
     @Test
@@ -125,7 +125,7 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
 
             return null;
 
-        }).when(createCustomerUsecase)
+        }).when(createCustomerInputPort)
                 .execute(any(CreateCustomerCommand.class));
 
         Map<String, Object> consumerProperties =
@@ -165,12 +165,12 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
                     nextEvent
             ).get(10, TimeUnit.SECONDS);
 
-            verify(createCustomerUsecase, timeout(15_000).times(4))
+            verify(createCustomerInputPort, timeout(15_000).times(4))
                     .execute(argThat(command ->
                             command.customerId().equals(failingCustomerId)
                     ));
 
-            verify(createCustomerUsecase, timeout(15_000).times(1))
+            verify(createCustomerInputPort, timeout(15_000).times(1))
                     .execute(argThat(command ->
                             command.customerId().equals(nextCustomerId)
                     ));

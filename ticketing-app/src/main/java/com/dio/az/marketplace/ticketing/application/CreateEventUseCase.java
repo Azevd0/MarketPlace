@@ -1,6 +1,7 @@
 package com.dio.az.marketplace.ticketing.application;
 
 import com.dio.az.marketplace.ticketing.application.command.UpdateEventCommand;
+import com.dio.az.marketplace.ticketing.application.port.in.UpdateEventInputPort;
 import com.dio.az.marketplace.ticketing.domain.event_domain.Event;
 import com.dio.az.marketplace.ticketing.domain.event_domain.EventId;
 import com.dio.az.marketplace.ticketing.domain.event_domain.EventRepository;
@@ -14,7 +15,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-public class CreateEventUseCase {
+public class CreateEventUseCase implements UpdateEventInputPort {
 
     private final EventRepository eventRepository;
 
@@ -22,6 +23,7 @@ public class CreateEventUseCase {
         this.eventRepository = eventRepository;
     }
 
+    @Override
     public void execute(UpdateEventCommand command) {
 
         Map<Sector, List<Seat>> seats = command.sectors().stream()
