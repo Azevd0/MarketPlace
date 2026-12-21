@@ -4,6 +4,7 @@ import com.dio.az.marketplace.contracts.event.dto.EventUpdated;
 import com.dio.az.marketplace.ticketing.application.CreateEventUseCase;
 import com.dio.az.marketplace.ticketing.application.command.UpdateEventCommand;
 import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.EventUpdatedCommandMapper;
+import com.dio.az.marketplace.ticketing.infrastructure.kafka.TicketingKafkaRetryPolicy;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -183,13 +184,10 @@ class TicketEventConsumerKafkaIntegrationTest {
 
             recoverer.setFailIfSendResultIsError(true);
 
-            var backOff = new ExponentialBackOffWithMaxRetries(3);
-
-            backOff.setInitialInterval(1_000L);
-            backOff.setMultiplier(2.0);
-            backOff.setMaxInterval(4_000L);
-
-            var errorHandler = new DefaultErrorHandler(recoverer, backOff);
+            var errorHandler = new DefaultErrorHandler(
+                    recoverer,
+                    TicketingKafkaRetryPolicy.createBackOff()
+            );
 
             factory.setCommonErrorHandler(errorHandler);
 
