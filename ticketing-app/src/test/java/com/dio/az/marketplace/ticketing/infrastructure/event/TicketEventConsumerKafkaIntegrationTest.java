@@ -1,7 +1,7 @@
 package com.dio.az.marketplace.ticketing.infrastructure.event;
 
 import com.dio.az.marketplace.contracts.event.dto.EventUpdated;
-import com.dio.az.marketplace.ticketing.application.CreateEventUseCase;
+import com.dio.az.marketplace.ticketing.application.port.in.UpdateEventInputPort;
 import com.dio.az.marketplace.ticketing.application.command.UpdateEventCommand;
 import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.EventUpdatedCommandMapper;
 import com.dio.az.marketplace.ticketing.infrastructure.kafka.TicketingKafkaRetryPolicy;
@@ -77,7 +77,7 @@ class TicketEventConsumerKafkaIntegrationTest {
     private EmbeddedKafkaBroker embeddedKafka;
 
     @MockitoBean
-    private CreateEventUseCase createEventUseCase;
+    private UpdateEventInputPort updateEventInputPort;
 
     @Test
     void shouldRetryMessageWhenProcessingFailsTemporarily() throws Exception {
@@ -100,7 +100,7 @@ class TicketEventConsumerKafkaIntegrationTest {
 
         doThrow(new IllegalStateException("Simulated temporary failure"))
                 .doNothing()
-                .when(createEventUseCase)
+                .when(updateEventInputPort)
                 .execute(any(UpdateEventCommand.class));
 
         kafkaTemplate.send(
@@ -109,7 +109,7 @@ class TicketEventConsumerKafkaIntegrationTest {
                 event
         ).get(10, TimeUnit.SECONDS);
 
-        verify(createEventUseCase, timeout(10_000).times(2))
+        verify(updateEventInputPort, timeout(10_000).times(2))
                 .execute(any(UpdateEventCommand.class));
     }
 
@@ -157,7 +157,7 @@ class TicketEventConsumerKafkaIntegrationTest {
 
             return null;
 
-        }).when(createEventUseCase)
+        }).when(updateEventInputPort)
                 .execute(any(UpdateEventCommand.class));
 
         Map<String, Object> consumerProperties =
@@ -197,12 +197,12 @@ class TicketEventConsumerKafkaIntegrationTest {
                     nextEvent
             ).get(10, TimeUnit.SECONDS);
 
-            verify(createEventUseCase, timeout(15_000).times(4))
+            verify(updateEventInputPort, timeout(15_000).times(4))
                     .execute(argThat(command ->
                             command.eventId().equals(failingEventId)
                     ));
 
-            verify(createEventUseCase, timeout(15_000).times(1))
+            verify(updateEventInputPort, timeout(15_000).times(1))
                     .execute(argThat(command ->
                             command.eventId().equals(nextEventId)
                     ));

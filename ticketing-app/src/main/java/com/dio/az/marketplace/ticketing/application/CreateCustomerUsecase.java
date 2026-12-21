@@ -1,6 +1,7 @@
 package com.dio.az.marketplace.ticketing.application;
 
 import com.dio.az.marketplace.ticketing.application.command.CreateCustomerCommand;
+import com.dio.az.marketplace.ticketing.application.port.in.CreateCustomerInputPort;
 import com.dio.az.marketplace.ticketing.domain.customer.Customer;
 import com.dio.az.marketplace.ticketing.domain.customer.CustomerId;
 import com.dio.az.marketplace.ticketing.domain.customer.CustomerRepository;
@@ -9,7 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
-public class CreateCustomerUsecase {
+public class CreateCustomerUsecase implements CreateCustomerInputPort {
 
     private static final Logger logger =
             LoggerFactory.getLogger(CreateCustomerUsecase.class);
@@ -19,7 +20,7 @@ public class CreateCustomerUsecase {
     public CreateCustomerUsecase(CustomerRepository customerRepository) {
         this.customerRepository = customerRepository;
     }
-
+    @Override
     public void execute(CreateCustomerCommand command) {
 
         var customerId = new CustomerId(command.customerId());

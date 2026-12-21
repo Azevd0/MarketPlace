@@ -2,6 +2,7 @@ package com.dio.az.marketplace.ticketing.infrastructure.event;
 
 import com.dio.az.marketplace.contracts.event.dto.EventUpdated;
 import com.dio.az.marketplace.ticketing.application.CreateEventUseCase;
+import com.dio.az.marketplace.ticketing.application.port.in.UpdateEventInputPort;
 import com.dio.az.marketplace.ticketing.infrastructure.event.mapper.EventUpdatedCommandMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,13 +15,11 @@ public class TicketEventConsumer {
     private static final Logger logger =
             LoggerFactory.getLogger(TicketEventConsumer.class);
 
-    private final CreateEventUseCase createEventUseCase;
+    private final UpdateEventInputPort updateEventInputPort;
     private final EventUpdatedCommandMapper mapper;
 
-    public TicketEventConsumer(
-            CreateEventUseCase createEventUseCase,
-            EventUpdatedCommandMapper mapper) {
-        this.createEventUseCase = createEventUseCase;
+    public TicketEventConsumer(UpdateEventInputPort updateEventInputPort, EventUpdatedCommandMapper mapper) {
+        this.updateEventInputPort = updateEventInputPort;
         this.mapper = mapper;
     }
 
@@ -37,7 +36,7 @@ public class TicketEventConsumer {
 
         var command = mapper.toCommand(event);
 
-        createEventUseCase.execute(command);
+        updateEventInputPort.execute(command);
 
         logger.info(
                 "EventUpdated successfully processed. EventId: {}",
