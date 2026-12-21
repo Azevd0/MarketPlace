@@ -40,10 +40,13 @@ public class TicketingConfiguration {
         return new DataSourceProperties();
     }
     @Qualifier("ticketing")
-    @Bean(defaultCandidate = false)
+    @Bean
     @ConfigurationProperties("ticketing.datasource.configuration")
-    public HikariDataSource ticketingDataSource(@Qualifier("ticketing") DataSourceProperties properties){
-        return properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
+    public HikariDataSource ticketingDataSource(
+            @Qualifier("ticketing") DataSourceProperties properties) {
+        return properties.initializeDataSourceBuilder()
+                .type(HikariDataSource.class)
+                .build();
     }
     @Qualifier("ticketing")
     @Bean(defaultCandidate = false)

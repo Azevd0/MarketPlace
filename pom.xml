@@ -28,6 +28,7 @@
     <modules>
         <module>marketplace-contracts</module>
         <module>marketplace-app</module>
+        <module>ticketing-app</module>
     </modules>
 
 </project>
