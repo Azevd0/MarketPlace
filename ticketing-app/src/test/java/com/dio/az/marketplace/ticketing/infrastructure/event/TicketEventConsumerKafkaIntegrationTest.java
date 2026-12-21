@@ -145,14 +145,6 @@ class TicketEventConsumerKafkaIntegrationTest {
                         )
                 )
         );
-
-        /*
-         * The first event always fails.
-         * The next event succeeds.
-         *
-         * The failing event must be attempted four times:
-         * 1 initial delivery + 3 retries.
-         */
         doAnswer(invocation -> {
 
             UpdateEventCommand command = invocation.getArgument(0);
@@ -205,13 +197,11 @@ class TicketEventConsumerKafkaIntegrationTest {
                     nextEvent
             ).get(10, TimeUnit.SECONDS);
 
-            // The poison message must be delivered four times.
             verify(createEventUseCase, timeout(15_000).times(4))
                     .execute(argThat(command ->
                             command.eventId().equals(failingEventId)
                     ));
 
-            // The message after the poison message must still be processed.
             verify(createEventUseCase, timeout(15_000).times(1))
                     .execute(argThat(command ->
                             command.eventId().equals(nextEventId)
