@@ -34,7 +34,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
-import org.springframework.util.backoff.FixedBackOff;
+import com.dio.az.marketplace.ticketing.infrastructure.kafka.TicketingKafkaRetryPolicy;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -279,9 +279,11 @@ class CustomerCreatedConsumerKafkaIntegrationTest {
 
             var recoverer = new DeadLetterPublishingRecoverer(kafkaTemplate);
 
+            recoverer.setFailIfSendResultIsError(true);
+
             var errorHandler = new DefaultErrorHandler(
                     recoverer,
-                    new FixedBackOff(0L, 9L)
+                    TicketingKafkaRetryPolicy.createBackOff()
             );
 
             factory.setCommonErrorHandler(errorHandler);

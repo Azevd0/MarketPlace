@@ -38,12 +38,9 @@ public class TicketingKafkaConfiguration {
 
         recoverer.setFailIfSendResultIsError(true);
 
-        var backOff = new ExponentialBackOffWithMaxRetries(3);
-
-        backOff.setInitialInterval(1_000L);
-        backOff.setMultiplier(2.0);
-        backOff.setMaxInterval(4_000L);
-
-        return new DefaultErrorHandler(recoverer, backOff);
+        return new DefaultErrorHandler(
+                recoverer,
+                TicketingKafkaRetryPolicy.createBackOff()
+        );
     }
 }
