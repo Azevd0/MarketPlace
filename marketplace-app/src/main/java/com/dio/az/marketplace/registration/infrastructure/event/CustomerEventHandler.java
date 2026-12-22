@@ -1,7 +1,7 @@
 package com.dio.az.marketplace.registration.infrastructure.event;
 
-import com.dio.az.marketplace.contracts.event.dto.CustomerCreated;
-import com.dio.az.marketplace.registration.infrastructure.kafka.CustomerCreatedProducer;
+import com.dio.az.marketplace.registration.application.event.CustomerCreatedEvent;
+import com.dio.az.marketplace.registration.application.port.in.CustomerCreatedInputPort;
 import com.dio.az.marketplace.registration.infrastructure.persistence.entity.Customer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,10 +18,10 @@ public class CustomerEventHandler {
     private static final Logger logger =
             LoggerFactory.getLogger(CustomerEventHandler.class);
 
-    private final CustomerCreatedProducer producer;
+    private final CustomerCreatedInputPort inputPort;
 
-    public CustomerEventHandler(CustomerCreatedProducer producer) {
-        this.producer = producer;
+    public CustomerEventHandler(CustomerCreatedInputPort inputPort) {
+        this.inputPort = inputPort;
     }
 
     @HandleAfterSave
@@ -33,12 +33,19 @@ public class CustomerEventHandler {
     private void handleAfterCreate(Customer customer) {
 
         logger.info("CustomerEventHandler#handleAfterCreate");
+
         String name = customer.getFirstName();
 
         if (customer.getLastName() != null && !customer.getLastName().isBlank()) {
             name += " " + customer.getLastName();
         }
-        producer.publish(new CustomerCreated(customer.getId().toString(),name));
+
+        var event = new CustomerCreatedEvent(
+                customer.getId().toString(),
+                name
+        );
+
+        inputPort.publish(event);
     }
 
     @HandleAfterDelete

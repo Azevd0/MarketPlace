@@ -3,7 +3,6 @@ package com.dio.az.marketplace.registration.infrastructure.persistence.repositor
 import com.dio.az.marketplace.registration.domain.Customer;
 import com.dio.az.marketplace.registration.domain.CustomerId;
 import com.dio.az.marketplace.registration.domain.CustomerRepository;
-import com.dio.az.marketplace.registration.infrastructure.kafka.CustomerCreatedProducer;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,14 +13,10 @@ import java.util.stream.StreamSupport;
 public class JpaCustomerRepository implements CustomerRepository {
 
     private final CustomerEntityRepository customerEntityRepository;
-    private final CustomerCreatedProducer producer;
 
     public JpaCustomerRepository(
-            CustomerEntityRepository customerEntityRepository,
-            CustomerCreatedProducer producer) {
-
+            CustomerEntityRepository customerEntityRepository) {
         this.customerEntityRepository = customerEntityRepository;
-        this.producer = producer;
     }
 
     @Override
@@ -29,12 +24,7 @@ public class JpaCustomerRepository implements CustomerRepository {
 
         var entity = mapper(customer);
         customerEntityRepository.save(entity);
-        producer.publish(
-                new com.dio.az.marketplace.contracts.event.dto.CustomerCreated(
-                        customer.getId().toString(),
-                        customer.getName()
-                )
-        );
+
         return customer;
     }
 
@@ -42,6 +32,7 @@ public class JpaCustomerRepository implements CustomerRepository {
     public List<Customer> findAll() {
 
         var iterable = customerEntityRepository.findAll();
+
         return StreamSupport.stream(iterable.spliterator(), false)
                 .map(JpaCustomerRepository::mapper)
                 .toList();
