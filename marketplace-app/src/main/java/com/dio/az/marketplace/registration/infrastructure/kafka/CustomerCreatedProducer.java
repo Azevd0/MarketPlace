@@ -9,16 +9,16 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class CustomerCreatedPublisher implements CustomerCreatedOutputPort {
+public class CustomerCreatedProducer implements CustomerCreatedOutputPort {
 
     private static final Logger logger =
-            LoggerFactory.getLogger(CustomerCreatedPublisher.class);
+            LoggerFactory.getLogger(CustomerCreatedProducer.class);
 
     private static final String TOPIC = "customer-created";
 
     private final KafkaTemplate<String, CustomerCreated> kafkaTemplate;
 
-    public CustomerCreatedPublisher(
+    public CustomerCreatedProducer(
             KafkaTemplate<String, CustomerCreated> kafkaTemplate) {
         this.kafkaTemplate = kafkaTemplate;
     }
